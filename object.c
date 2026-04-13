@@ -134,8 +134,56 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
     compute_hash(full, full_len, &id);
     if (id_out) *id_out = id;
 
+    if (object_exists(&id)) {
+        free(full);
+        return 0;
+    }
+
+    char hex[HASH_HEX_SIZE + 1];
+    char shard_dir[512];
+    char final_path[512];
+    char tmp_path[512];
+    hash_to_hex(&id, hex);
+    snprintf(shard_dir, sizeof(shard_dir), "%s/%.2s", OBJECTS_DIR, hex);
+    object_path(&id, final_path, sizeof(final_path));
+
+    if (mkdir(shard_dir, 0755) != 0 && errno != EEXIST) {
+        free(full);
+        return -1;
+    }
+
+    snprintf(tmp_path, sizeof(tmp_path), "%s/.tmp-XXXXXX", shard_dir);
+    int fd = mkstemp(tmp_path);
+    if (fd < 0) {
+        free(full);
+        return -1;
+    }
+
+    int rc = 0;
+    if (fchmod(fd, 0644) != 0 ||
+        write_all(fd, full, full_len) != 0 ||
+        fsync(fd) != 0 ||
+        close(fd) != 0) {
+        rc = -1;
+    }
+
+    if (rc == 0 && rename(tmp_path, final_path) != 0) {
+        rc = -1;
+    }
+
+    if (rc == 0) {
+        int dir_fd = open(shard_dir, O_RDONLY | O_DIRECTORY);
+        if (dir_fd < 0 || fsync(dir_fd) != 0 || close(dir_fd) != 0) {
+            rc = -1;
+        }
+    } else {
+        close(fd);
+    }
+
+    if (rc != 0) unlink(tmp_path);
+
     free(full);
-    return 0;
+    return rc;
 }
 
 // Read an object from the store.
