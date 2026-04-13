@@ -246,7 +246,58 @@ int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_
         return -1;
     }
 
+    uint8_t *null_byte = memchr(buffer, '\0', file_len);
+    if (!null_byte) {
+        free(buffer);
+        return -1;
+    }
+
+    size_t header_len = (size_t)(null_byte - buffer);
+    if (header_len == 0 || header_len >= 64) {
+        free(buffer);
+        return -1;
+    }
+
+    char header[64];
+    memcpy(header, buffer, header_len);
+    header[header_len] = '\0';
+
+    char type_name[16];
+    size_t declared_len;
+    if (sscanf(header, "%15s %zu", type_name, &declared_len) != 2) {
+        free(buffer);
+        return -1;
+    }
+
+    ObjectType type;
+    if (strcmp(type_name, "blob") == 0) {
+        type = OBJ_BLOB;
+    } else if (strcmp(type_name, "tree") == 0) {
+        type = OBJ_TREE;
+    } else if (strcmp(type_name, "commit") == 0) {
+        type = OBJ_COMMIT;
+    } else {
+        free(buffer);
+        return -1;
+    }
+
+    size_t payload_len = file_len - header_len - 1;
+    if (declared_len != payload_len) {
+        free(buffer);
+        return -1;
+    }
+
+    void *payload = malloc(payload_len > 0 ? payload_len : 1);
+    if (!payload) {
+        free(buffer);
+        return -1;
+    }
+    if (payload_len > 0) memcpy(payload, null_byte + 1, payload_len);
+
+    *type_out = type;
+    *data_out = payload;
+    *len_out = payload_len;
+
     free(buffer);
-    (void)type_out; (void)data_out; (void)len_out;
-    return -1;
+    return 0;
 }
