@@ -209,7 +209,44 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
 // The caller is responsible for calling free(*data_out).
 // Returns 0 on success, -1 on error (file not found, corrupt, etc.).
 int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_t *len_out) {
-    // TODO: Implement
-    (void)id; (void)type_out; (void)data_out; (void)len_out;
+    char path[512];
+    object_path(id, path, sizeof(path));
+
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return -1;
+    }
+
+    long file_len_long = ftell(f);
+    if (file_len_long < 0 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return -1;
+    }
+
+    size_t file_len = (size_t)file_len_long;
+    uint8_t *buffer = malloc(file_len > 0 ? file_len : 1);
+    if (!buffer) {
+        fclose(f);
+        return -1;
+    }
+
+    if (file_len > 0 && fread(buffer, 1, file_len, f) != file_len) {
+        free(buffer);
+        fclose(f);
+        return -1;
+    }
+    fclose(f);
+
+    ObjectID actual_id;
+    compute_hash(buffer, file_len, &actual_id);
+    if (memcmp(actual_id.hash, id->hash, HASH_SIZE) != 0) {
+        free(buffer);
+        return -1;
+    }
+
+    free(buffer);
+    (void)type_out; (void)data_out; (void)len_out;
     return -1;
 }
