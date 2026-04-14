@@ -88,6 +88,73 @@ static int compare_tree_entries(const void *a, const void *b) {
     return strcmp(((const TreeEntry *)a)->name, ((const TreeEntry *)b)->name);
 }
 
+static int tree_find_entry(const Tree *tree, const char *name) {
+    for (int i = 0; i < tree->count; i++) {
+        if (strcmp(tree->entries[i].name, name) == 0) return i;
+    }
+    return -1;
+}
+
+static int write_tree_level(const Index *index, const char *prefix, ObjectID *id_out) {
+    Tree tree;
+    tree.count = 0;
+
+    size_t prefix_len = strlen(prefix);
+    for (int i = 0; i < index->count; i++) {
+        const char *path = index->entries[i].path;
+        if (prefix_len > 0) {
+            if (strncmp(path, prefix, prefix_len) != 0) continue;
+            path += prefix_len;
+        }
+
+        if (*path == '\0') continue;
+
+        const char *slash = strchr(path, '/');
+        if (slash) {
+            size_t name_len = (size_t)(slash - path);
+            if (name_len == 0 || name_len >= sizeof(tree.entries[0].name)) return -1;
+
+            char dir_name[sizeof(tree.entries[0].name)];
+            memcpy(dir_name, path, name_len);
+            dir_name[name_len] = '\0';
+
+            if (tree_find_entry(&tree, dir_name) >= 0) continue;
+            if (tree.count >= MAX_TREE_ENTRIES) return -1;
+
+            char child_prefix[1024];
+            if (snprintf(child_prefix, sizeof(child_prefix), "%s%s/", prefix, dir_name) >= (int)sizeof(child_prefix)) {
+                return -1;
+            }
+
+            TreeEntry *entry = &tree.entries[tree.count++];
+            entry->mode = MODE_DIR;
+            snprintf(entry->name, sizeof(entry->name), "%s", dir_name);
+            if (write_tree_level(index, child_prefix, &entry->hash) != 0) return -1;
+        } else {
+            if (strlen(path) >= sizeof(tree.entries[0].name)) return -1;
+            if (tree_find_entry(&tree, path) >= 0) continue;
+            if (tree.count >= MAX_TREE_ENTRIES) return -1;
+
+            TreeEntry *entry = &tree.entries[tree.count++];
+            entry->mode = index->entries[i].mode;
+            entry->hash = index->entries[i].hash;
+            snprintf(entry->name, sizeof(entry->name), "%s", path);
+        }
+    }
+
+    if (tree.count == 0) {
+        return object_write(OBJ_TREE, NULL, 0, id_out);
+    }
+
+    void *data = NULL;
+    size_t len = 0;
+    if (tree_serialize(&tree, &data, &len) != 0) return -1;
+
+    int rc = object_write(OBJ_TREE, data, len, id_out);
+    free(data);
+    return rc;
+}
+
 // Serialize a Tree struct into binary format for storage.
 // Caller must free(*data_out).
 // Returns 0 on success, -1 on error.
