@@ -175,7 +175,7 @@ static int load_index_snapshot(Index *index) {
         char hex[HASH_HEX_SIZE + 1];
         char path[sizeof(index->entries[0].path)];
 
-        int matched = sscanf(line, "%o %64s %SCNu64 %u %511[^\n]",
+        int matched = sscanf(line, "%o %64s %" SCNu64 " %u %511[^\n]",
                              &mode, hex, &mtime, &size, path);
         if (matched != 5) {
             fclose(f);
