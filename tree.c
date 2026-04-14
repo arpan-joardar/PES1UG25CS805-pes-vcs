@@ -245,7 +245,12 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //
 // Returns 0 on success, -1 on error.
 int tree_from_index(ObjectID *id_out) {
-    Index index;
-    if (load_index_snapshot(&index) != 0) return -1;
-    return write_tree_level(&index, "", id_out);
+    Index *index = malloc(sizeof(Index));
+    if (!index) return -1;
+
+    int rc = load_index_snapshot(index);
+    if (rc == 0) rc = write_tree_level(index, "", id_out);
+
+    free(index);
+    return rc;
 }
