@@ -213,6 +213,11 @@ int commit_create(const char *message, ObjectID *commit_id_out) {
     size_t raw_len = 0;
     if (commit_serialize(&commit, &raw, &raw_len) != 0) return -1;
 
+    ObjectID commit_id;
+    int rc = object_write(OBJ_COMMIT, raw, raw_len, &commit_id);
+    free(raw);
+    if (rc != 0) return -1;
+
     (void)commit_id_out;
     return -1;
 }
