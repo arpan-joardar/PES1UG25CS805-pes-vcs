@@ -142,7 +142,7 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
     char hex[HASH_HEX_SIZE + 1];
     char shard_dir[512];
     char final_path[512];
-    char tmp_path[512];
+    char tmp_path[1024];
     hash_to_hex(&id, hex);
     snprintf(shard_dir, sizeof(shard_dir), "%s/%.2s", OBJECTS_DIR, hex);
     object_path(&id, final_path, sizeof(final_path));
@@ -162,10 +162,11 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
     int rc = 0;
     if (fchmod(fd, 0644) != 0 ||
         write_all(fd, full, full_len) != 0 ||
-        fsync(fd) != 0 ||
-        close(fd) != 0) {
+        fsync(fd) != 0) {
         rc = -1;
     }
+
+    if (close(fd) != 0) rc = -1;
 
     if (rc == 0 && rename(tmp_path, final_path) != 0) {
         rc = -1;
@@ -173,11 +174,12 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
 
     if (rc == 0) {
         int dir_fd = open(shard_dir, O_RDONLY | O_DIRECTORY);
-        if (dir_fd < 0 || fsync(dir_fd) != 0 || close(dir_fd) != 0) {
+        if (dir_fd < 0) {
             rc = -1;
+        } else {
+            if (fsync(dir_fd) != 0) rc = -1;
+            if (close(dir_fd) != 0) rc = -1;
         }
-    } else {
-        close(fd);
     }
 
     if (rc != 0) unlink(tmp_path);
