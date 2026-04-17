@@ -17,7 +17,7 @@ Verification completed successfully with `./test_objects`, `./test_tree`, and `m
 
 Runtime author used for commit screenshots:
 
-`Arpan Joardar <PES1UG25CS805>`
+`Arpan Joardar <pes@PES1UG25CS805>`
 
 ## Phase 1: Object Storage Foundation
 
