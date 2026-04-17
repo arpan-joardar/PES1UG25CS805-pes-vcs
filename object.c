@@ -289,12 +289,13 @@ int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_
         return -1;
     }
 
-    void *payload = malloc(payload_len > 0 ? payload_len : 1);
+    uint8_t *payload = malloc(payload_len + 1);
     if (!payload) {
         free(buffer);
         return -1;
     }
     if (payload_len > 0) memcpy(payload, null_byte + 1, payload_len);
+    payload[payload_len] = '\0';
 
     *type_out = type;
     *data_out = payload;
